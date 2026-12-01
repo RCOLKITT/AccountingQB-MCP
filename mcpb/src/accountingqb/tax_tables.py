@@ -15,8 +15,8 @@ import json
 import pathlib
 import re
 
-TAX_DATA_VERSION = "2026.12"  # bumped by every approved rates PR
-TAX_DATA_VERIFIED = "2026-11-25"  # newest per-table verification date (L3-enforced)
+TAX_DATA_VERSION = "2026.13"  # bumped by every approved rates PR
+TAX_DATA_VERIFIED = "2026-12-01"  # newest per-table verification date (L3-enforced)
 
 
 class TaxDataError(ValueError):
@@ -72,7 +72,7 @@ _SE_MEDICARE_RATE = 0.029
 _TCJA_PHASE_DOWN = {2023: 0.80, 2024: 0.60, 2025: 0.40, 2026: 0.20}
 
 # Heavy SUV (GVWR 6,001-14,000 lbs) Section 179 cap. Rev. Proc. annual.
-_SUV_179_CAP = {2025: 31_300.0, 2026: 32_000.0}
+_SUV_179_CAP = {2025: 31_300.0, 2026: 32_000.0, 2027: 33_100.0}
 
 # §280F luxury-auto caps (Rev. Proc. 2025-16 for 2025; 2026-15 for 2026)
 _280F_LIMITS = {
@@ -87,6 +87,7 @@ _MACRS_5YR = [0.20, 0.32, 0.192, 0.1152, 0.1152, 0.0576]
 _SEC_179_LIMITS = {
     2025: {"limit": 2_500_000, "phaseout": 4_000_000},
     2026: {"limit": 2_560_000, "phaseout": 4_090_000},
+    2027: {"limit": 2_640_000, "phaseout": 4_230_000},
 }
 
 # §195 startup costs (stable statute)
@@ -1315,9 +1316,9 @@ TABLES: dict = {
         jurisdiction="US-federal",
         kind="exact",
         description="Heavy SUV (6,001-14,000 lbs GVWR) Section 179 cap",
-        source="Rev. Proc. 2025-32 §179(b)(5) inflation adjustment",
-        source_url="https://www.irs.gov/pub/irs-drop/rp-25-32.pdf",
-        verified="2026-07-12",
+        source="Rev. Proc. 2025-32 (2026); Rev. Proc. 2026-35 §3.21 (2027: $33,100)",
+        source_url="https://www.irs.gov/pub/irs-drop/rp-26-35.pdf",
+        verified="2026-12-01",
         review="annual-december",
         sanity={"min": 20_000, "max": 60_000, "max_yoy_pct": 0.10},
     ),
@@ -1351,9 +1352,9 @@ TABLES: dict = {
         jurisdiction="US-federal",
         kind="exact",
         description="Section 179 expensing limit + phase-out threshold",
-        source="OBBBA (base $2.5M/$4M from 2025); Rev. Proc. 2025-32 (2026 indexed)",
-        source_url="https://www.irs.gov/pub/irs-drop/rp-25-32.pdf",
-        verified="2026-07-12",
+        source="OBBBA (base $2.5M/$4M from 2025); Rev. Proc. 2025-32 (2026); Rev. Proc. 2026-35 §3.19 (2027: $2,640,000/$4,230,000)",
+        source_url="https://www.irs.gov/pub/irs-drop/rp-26-35.pdf",
+        verified="2026-12-01",
         review="annual-december",
         sanity={"min": 1_000_000, "max": 10_000_000, "max_yoy_pct": 0.10},
     ),
