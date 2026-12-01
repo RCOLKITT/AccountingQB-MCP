@@ -516,6 +516,6 @@ def test_2027_cpp_self_employed_max_matches_cra():
     assert round(base + cpp2, 2) == 9_274.00
 
 
-def test_version_bumped_to_2026_12():
-    assert _tt.TAX_DATA_VERSION == "2026.12"
-    assert _tt.TAX_DATA_VERIFIED == "2026-11-25"
+def test_version_bumped_to_2026_13():
+    assert _tt.TAX_DATA_VERSION == "2026.13"
+    assert _tt.TAX_DATA_VERIFIED == "2026-12-01"
