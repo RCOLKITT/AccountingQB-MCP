@@ -62,6 +62,12 @@ function SuccessContent() {
   const connectQBUrl = licenseKey
     ? `/api/oauth/start?license_key=${encodeURIComponent(licenseKey)}`
     : "#";
+  // Login-free billing management — licenses are key-based, so there's no
+  // password to create; surface a cancel/billing path so "log in to cancel"
+  // never dead-ends at "no account found".
+  const manageBillingUrl = licenseKey
+    ? `/api/stripe/portal?key=${encodeURIComponent(licenseKey)}`
+    : "#";
 
   return (
     <main className="min-h-screen bg-[#0a0e1a] text-white flex items-center justify-center px-6">
@@ -291,12 +297,12 @@ function SuccessContent() {
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="rounded-lg bg-white/[0.04] p-3 text-center text-gray-400">
-                    <span className="block text-2xl mb-1">101</span>
-                    QuickBooks tools
+                    <span className="block text-2xl mb-1">147</span>
+                    tools across US &amp; Canada
                   </div>
                   <div className="rounded-lg bg-white/[0.04] p-3 text-center text-gray-400">
-                    <span className="block text-2xl mb-1">16</span>
-                    Tax prep tools
+                    <span className="block text-2xl mb-1">101</span>
+                    read-only (46 write)
                   </div>
                 </div>
                 <a
@@ -336,6 +342,27 @@ function SuccessContent() {
           <br />
           No credit card was charged. Cancel anytime.
         </p>
+
+        {licenseKey && (
+          <p className="mt-3 text-xs text-gray-500">
+            Your license key above is your access — there&apos;s no separate
+            password to create.{" "}
+            <a
+              href={manageBillingUrl}
+              className="text-cyan-400 hover:underline"
+            >
+              Manage billing or cancel
+            </a>{" "}
+            anytime (no login needed), or email{" "}
+            <a
+              href="mailto:support@vasperacapital.com"
+              className="text-cyan-400 hover:underline"
+            >
+              support
+            </a>
+            .
+          </p>
+        )}
       </div>
     </main>
   );
