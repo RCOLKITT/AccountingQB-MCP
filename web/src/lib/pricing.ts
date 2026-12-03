@@ -26,10 +26,10 @@ export const tiers: Tier[] = [
     description: "For freelancers & sole proprietors",
     savings: "Save ~5 hrs/mo on bookkeeping & tax prep",
     features: [
-      "All 147 QuickBooks tools",
+      "All 147 tools — the full platform, nothing held back",
+      "Every workflow included: 1099 & T4A, forecasting, month-end & year-end close",
       "US & Canadian tax prep (Schedule C / T2125)",
-      "Deduction finder",
-      "Anomaly detection",
+      "Deduction finder & anomaly detection",
       "1 QuickBooks company",
       "Email support",
     ],
@@ -45,11 +45,8 @@ export const tiers: Tier[] = [
     description: "For growing small businesses",
     savings: "Save ~12 hrs/mo across 3 companies",
     features: [
-      "Everything in Solopreneur",
-      "Up to 3 companies",
-      "1099 & T4A contractor reporting",
-      "Budget vs actual analysis",
-      "Cash flow forecasting",
+      "Everything in Solopreneur — the same full toolset",
+      "Up to 3 QuickBooks companies",
       "Priority support",
     ],
     cta: "Start Free Trial",
@@ -64,12 +61,10 @@ export const tiers: Tier[] = [
     description: "For accounting firms & bookkeepers",
     savings: "Save ~3 hrs/client/mo — pays for itself at 3 clients",
     features: [
-      "Everything in Business",
-      "Unlimited companies",
-      "Month-end close workflows",
-      "Year-end close checklist",
-      "Bulk operations",
+      "Everything in Business — the same full toolset",
+      "Unlimited QuickBooks companies",
       "Dedicated support",
+      "Built for multi-client bookkeeping & accounting practices",
     ],
     cta: "Start Free Trial",
     href: "/api/stripe/checkout?tier=firm",
@@ -84,22 +79,30 @@ export interface CompareRow {
   values: [string, string, string]; // [Solopreneur, Business, Firm]
 }
 
+/* Every paid plan unlocks the full tool + workflow set — license gating is
+   binary (free vs. paid), NOT per-tier (see server.py require_license). So the
+   matrix MUST NOT mark workflows as excluded from a lower tier: a Solopreneur
+   subscriber really can run 1099/T4A, forecasting, and close. Plans differ only
+   on scale (companies) and support level. Keeping this honest is a Constitution
+   requirement (accurate claims) — if we ever want tiered workflow access, it has
+   to be enforced in the server first, then reflected here. */
 export const comparisonRows: CompareRow[] = [
   { label: "Monthly price (USD)", values: ["$39", "$99", "$299"] },
-  { label: "QuickBooks companies", values: ["1", "Up to 3", "Unlimited"] },
   { label: "All 147 tools (read + write)", values: ["✓", "✓", "✓"] },
   {
     label: "US & Canadian tax prep (Schedule C / T2125)",
     values: ["✓", "✓", "✓"],
   },
   { label: "Deduction finder & anomaly detection", values: ["✓", "✓", "✓"] },
-  { label: "1099 & T4A contractor reporting", values: ["—", "✓", "✓"] },
+  { label: "1099 & T4A contractor reporting", values: ["✓", "✓", "✓"] },
   {
     label: "Budget vs actual & cash-flow forecasting",
-    values: ["—", "✓", "✓"],
+    values: ["✓", "✓", "✓"],
   },
-  { label: "Month-end & year-end close workflows", values: ["—", "—", "✓"] },
-  { label: "Bulk operations", values: ["—", "—", "✓"] },
+  { label: "Month-end & year-end close workflows", values: ["✓", "✓", "✓"] },
+  { label: "Bulk operations", values: ["✓", "✓", "✓"] },
+  { label: "— Plans differ on —", values: ["", "", ""] },
+  { label: "QuickBooks companies", values: ["1", "Up to 3", "Unlimited"] },
   { label: "Support", values: ["Email", "Priority", "Dedicated"] },
 ];
 

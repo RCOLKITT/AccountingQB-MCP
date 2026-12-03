@@ -21,6 +21,10 @@ export function welcomeEmail(params: WelcomeEmailParams): {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://accountingqb.com";
   const setupUrl = `${appUrl}/setup-wizard?key=${params.licenseKey}`;
   const dashboardUrl = `${appUrl}/dashboard?key=${params.licenseKey}`;
+  // Login-free billing management: licenses are key-based, so a trialist may
+  // never create a password. Without a visible way to manage/cancel, "log in to
+  // cancel" dead-ends at "no account found" — exactly what a trial customer hit.
+  const manageBillingUrl = `${appUrl}/api/stripe/portal?key=${params.licenseKey}`;
 
   const tierName =
     params.tier === "solopreneur"
@@ -49,6 +53,8 @@ export function welcomeEmail(params: WelcomeEmailParams): {
     ${infoBox("Run AccountingQB locally and your books never touch our servers — or use our zero-retention connector. Either way we never store your financial data.", "info")}
 
     ${paragraph(`<strong>Your License Key:</strong><br><code style="background: rgba(255,255,255,0.1); padding: 4px 8px; border-radius: 4px; font-family: monospace; color: #22d3ee;">${params.licenseKey}</code>`)}
+
+    ${paragraph(`<strong>Managing your trial:</strong> your license key above is your access — there's no separate password to create. To view billing or cancel at any time, use this link (no login needed): <a href="${manageBillingUrl}">manage your subscription</a>. Or just reply to this email and we'll handle it.`)}
 
     ${paragraph("Need help? Just reply to this email or use the chat widget on our site.")}
 
