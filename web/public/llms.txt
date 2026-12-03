@@ -21,6 +21,16 @@
   GST/HST returns, T2125, T2 corporate (GIFI Schedule 125 + Schedule 1),
   CCA schedules, T4A, CPP/instalment estimates
 
+## Agent endpoint (MCP)
+
+- MCP endpoint: https://mcp.accountingqb.com/mcp (streamable HTTP)
+- Authorization: OAuth 2.1 (PKCE); discovery at
+  https://mcp.accountingqb.com/.well-known/oauth-protected-resource
+- Machine-readable descriptor: https://accountingqb.com/.well-known/mcp.json
+- Agent guidance: https://accountingqb.com/agents.md
+- Requires an active license (14-day free trial, no credit card). After
+  authorization, tools/list returns the 147 tools.
+
 ## How to connect
 
 - Remote connector (no install; Claude web, desktop, mobile, Cowork):

@@ -104,18 +104,42 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const offers = [
-    { name: "Solopreneur", price: "39.00" },
-    { name: "Business", price: "99.00" },
-    { name: "Firm", price: "299.00" },
-  ].map((o) => ({
+  // Per-tier offers in both billing currencies (we bill USD and CAD), each with
+  // an explicit monthly UnitPriceSpecification so an agent reads "$/month" not a
+  // bare number. Wrapped in an AggregateOffer so the price range is one parse.
+  const tierPrices = [
+    { name: "Solopreneur", usd: "39.00", cad: "49.00" },
+    { name: "Business", usd: "99.00", cad: "130.00" },
+    { name: "Firm", usd: "299.00", cad: "399.00" },
+  ];
+  const mk = (name: string, price: string, currency: string) => ({
     "@type": "Offer",
-    name: o.name,
-    price: o.price,
-    priceCurrency: "USD",
+    name: `${name} (${currency})`,
+    price,
+    priceCurrency: currency,
     priceValidUntil: "2027-12-31",
     availability: "https://schema.org/InStock",
-  }));
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price,
+      priceCurrency: currency,
+      unitCode: "MON",
+      billingDuration: 1,
+      billingIncrement: 1,
+    },
+  });
+  const tierOffers = [
+    ...tierPrices.map((t) => mk(t.name, t.usd, "USD")),
+    ...tierPrices.map((t) => mk(t.name, t.cad, "CAD")),
+  ];
+  const offers = {
+    "@type": "AggregateOffer",
+    priceCurrency: "USD",
+    lowPrice: "39.00",
+    highPrice: "299.00",
+    offerCount: tierOffers.length,
+    offers: tierOffers,
+  };
 
   const jsonLd = {
     "@context": "https://schema.org",
