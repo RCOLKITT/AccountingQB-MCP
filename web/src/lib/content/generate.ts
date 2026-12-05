@@ -9,7 +9,7 @@ import type { ContentType, GeneratedVariant, Source } from "./types";
 // flags any figure that slipped through unsourced.
 
 const BRAND_VOICE =
-  "Brand voice: clear, confident, practical, a little warm — never hypey, no exclamation-point overload, no fake urgency. Audience: small-business owners, bookkeepers, and CPAs (US and Canada).";
+  "Brand voice: clear, confident, practical, a little warm — never hypey, no exclamation-point overload, no manufactured urgency. Audience: small-business owners, bookkeepers, and CPAs (US and Canada).";
 
 const HARD_RULES = `HARD RULES:
 - Use ONLY facts contained in the SOURCES below. Do NOT invent statistics, figures, dates, customer names, or quotes.
