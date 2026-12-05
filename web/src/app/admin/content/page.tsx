@@ -13,6 +13,9 @@ const PILLARS = [
   { id: "build-in-public", label: "Build in public" },
 ];
 const CHANNELS = ["article", "email", "linkedin", "x"] as const;
+// Mirrors lib/content/pillars.ts highRisk — these never auto-publish without a
+// cited source even if allow-listed (the rail is enforced server-side).
+const HIGH_RISK = new Set(["tax", "canada"]);
 
 interface Item {
   id: string;
@@ -46,15 +49,46 @@ export default function ContentStudio() {
   const [items, setItems] = useState<Item[]>([]);
   const [msg, setMsg] = useState("");
   const [flags, setFlags] = useState<Record<string, string[]>>({});
+  const [autopilot, setAutopilot] = useState(false);
+  const [allow, setAllow] = useState<Set<string>>(new Set());
+  const [showSettings, setShowSettings] = useState(false);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/content");
     const j = await r.json();
     if (j.items) setItems(j.items);
   }, []);
+  const loadSettings = useCallback(async () => {
+    const r = await fetch("/api/admin/content/settings");
+    const j = await r.json();
+    if (j.settings) {
+      setAutopilot(!!j.settings.autopilot);
+      setAllow(new Set<string>(j.settings.autopilot_allow || []));
+    }
+  }, []);
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadSettings();
+  }, [load, loadSettings]);
+
+  const saveSettings = async (nextAuto: boolean, nextAllow: Set<string>) => {
+    setAutopilot(nextAuto);
+    setAllow(new Set(nextAllow));
+    await fetch("/api/admin/content/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        autopilot: nextAuto,
+        autopilot_allow: [...nextAllow],
+      }),
+    });
+  };
+  const toggleAllow = (key: string) => {
+    const next = new Set(allow);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    void saveSettings(autopilot, next);
+  };
 
   const toggleChannel = (c: string) => {
     const next = new Set(channels);
@@ -211,6 +245,92 @@ export default function ContentStudio() {
           </button>
         </div>
         {msg && <p className="mt-3 text-sm text-gray-400">{msg}</p>}
+      </div>
+
+      {/* Autopilot settings */}
+      <div className="rounded-xl border border-white/10 bg-[#131a2e] p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Autopilot{" "}
+              <span
+                className={`ml-2 rounded px-2 py-0.5 text-xs ${autopilot ? "bg-emerald-500/20 text-emerald-300" : "bg-gray-500/20 text-gray-300"}`}
+              >
+                {autopilot ? "ON" : "OFF"}
+              </span>
+            </h2>
+            <p className="mt-1 text-xs text-gray-500">
+              When ON, allow-listed channel+pillar drafts publish on schedule
+              without review. Tax &amp; Canada still require a cited source
+              (enforced server-side) even if allow-listed.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => void saveSettings(!autopilot, allow)}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold ${autopilot ? "bg-red-500/20 text-red-200" : "bg-emerald-500/20 text-emerald-200"}`}
+            >
+              {autopilot ? "Turn OFF" : "Turn ON"}
+            </button>
+            <button
+              onClick={() => setShowSettings((s) => !s)}
+              className="rounded-lg border border-white/10 px-3 py-2 text-sm text-gray-300"
+            >
+              {showSettings ? "Hide allow-list" : "Edit allow-list"}
+            </button>
+          </div>
+        </div>
+
+        {showSettings && (
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-gray-400">
+                  <th className="py-2 pr-4 font-medium">Pillar</th>
+                  {CHANNELS.map((c) => (
+                    <th key={c} className="px-2 py-2 text-center font-medium">
+                      {c}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {PILLARS.map((p) => (
+                  <tr key={p.id} className="border-t border-white/5">
+                    <td className="py-2 pr-4 text-gray-300">
+                      {p.label}
+                      {HIGH_RISK.has(p.id) && (
+                        <span
+                          className="ml-1 text-amber-400"
+                          title="High-risk: needs a cited source to auto-publish"
+                        >
+                          ⚠️
+                        </span>
+                      )}
+                    </td>
+                    {CHANNELS.map((c) => {
+                      const key = `${c}:${p.id}`;
+                      return (
+                        <td key={c} className="px-2 py-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={allow.has(key)}
+                            onChange={() => toggleAllow(key)}
+                            className="h-4 w-4 accent-cyan-500"
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-xs text-gray-500">
+              Changes save automatically. Only articles auto-publish today;
+              social/email autopilot waits for Phase 1.5 (API posting).
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Items */}
