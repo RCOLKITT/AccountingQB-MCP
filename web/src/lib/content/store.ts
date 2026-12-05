@@ -109,3 +109,19 @@ export async function getSettings(): Promise<ContentSettingsRow> {
     autopilot_allow: data?.autopilot_allow ?? [],
   };
 }
+
+export async function setSettings(
+  patch: Partial<ContentSettingsRow>,
+): Promise<ContentSettingsRow> {
+  const { data, error } = await getSupabase()
+    .from("content_settings")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", 1)
+    .select("autopilot, autopilot_allow")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return {
+    autopilot: data?.autopilot ?? false,
+    autopilot_allow: data?.autopilot_allow ?? [],
+  };
+}
