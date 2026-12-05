@@ -323,6 +323,209 @@
       "nullable": "YES"
     },
     {
+      "type": "text",
+      "table": "content_items",
+      "column": "body",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "jsonb",
+      "table": "content_items",
+      "column": "channel_result",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "timestamp with time zone",
+      "table": "content_items",
+      "column": "created_at",
+      "default": "now()",
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "created_by",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "description",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "uuid",
+      "table": "content_items",
+      "column": "group_id",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "uuid",
+      "table": "content_items",
+      "column": "id",
+      "default": "gen_random_uuid()",
+      "nullable": "NO"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "og_image",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "pillar",
+      "default": null,
+      "nullable": "NO"
+    },
+    {
+      "type": "timestamp with time zone",
+      "table": "content_items",
+      "column": "published_at",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "timestamp with time zone",
+      "table": "content_items",
+      "column": "scheduled_for",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "slug",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "jsonb",
+      "table": "content_items",
+      "column": "sources",
+      "default": "'[]'::jsonb",
+      "nullable": "NO"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "status",
+      "default": "'draft'::text",
+      "nullable": "NO"
+    },
+    {
+      "type": "jsonb",
+      "table": "content_items",
+      "column": "structured",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "ARRAY",
+      "table": "content_items",
+      "column": "tags",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "title",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "content_items",
+      "column": "type",
+      "default": null,
+      "nullable": "NO"
+    },
+    {
+      "type": "timestamp with time zone",
+      "table": "content_items",
+      "column": "updated_at",
+      "default": "now()",
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "content_ledger",
+      "column": "action",
+      "default": null,
+      "nullable": "NO"
+    },
+    {
+      "type": "text",
+      "table": "content_ledger",
+      "column": "actor",
+      "default": null,
+      "nullable": "NO"
+    },
+    {
+      "type": "uuid",
+      "table": "content_ledger",
+      "column": "content_id",
+      "default": null,
+      "nullable": "NO"
+    },
+    {
+      "type": "timestamp with time zone",
+      "table": "content_ledger",
+      "column": "created_at",
+      "default": "now()",
+      "nullable": "YES"
+    },
+    {
+      "type": "jsonb",
+      "table": "content_ledger",
+      "column": "detail",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "uuid",
+      "table": "content_ledger",
+      "column": "id",
+      "default": "gen_random_uuid()",
+      "nullable": "NO"
+    },
+    {
+      "type": "boolean",
+      "table": "content_settings",
+      "column": "autopilot",
+      "default": "false",
+      "nullable": "NO"
+    },
+    {
+      "type": "ARRAY",
+      "table": "content_settings",
+      "column": "autopilot_allow",
+      "default": "'{}'::text[]",
+      "nullable": "NO"
+    },
+    {
+      "type": "integer",
+      "table": "content_settings",
+      "column": "id",
+      "default": "1",
+      "nullable": "NO"
+    },
+    {
+      "type": "timestamp with time zone",
+      "table": "content_settings",
+      "column": "updated_at",
+      "default": "now()",
+      "nullable": "YES"
+    },
+    {
       "type": "boolean",
       "table": "email_schedules",
       "column": "cancelled",
@@ -1497,6 +1700,21 @@
       "table": "artifacts"
     },
     {
+      "def": "CREATE UNIQUE INDEX content_items_pkey ON public.content_items USING btree (id)",
+      "name": "content_items_pkey",
+      "table": "content_items"
+    },
+    {
+      "def": "CREATE UNIQUE INDEX content_ledger_pkey ON public.content_ledger USING btree (id)",
+      "name": "content_ledger_pkey",
+      "table": "content_ledger"
+    },
+    {
+      "def": "CREATE UNIQUE INDEX content_settings_pkey ON public.content_settings USING btree (id)",
+      "name": "content_settings_pkey",
+      "table": "content_settings"
+    },
+    {
       "def": "CREATE UNIQUE INDEX email_schedules_pkey ON public.email_schedules USING btree (id)",
       "name": "email_schedules_pkey",
       "table": "email_schedules"
@@ -1560,6 +1778,36 @@
       "def": "CREATE INDEX idx_artifacts_type ON public.artifacts USING btree (type)",
       "name": "idx_artifacts_type",
       "table": "artifacts"
+    },
+    {
+      "def": "CREATE UNIQUE INDEX idx_content_article_slug ON public.content_items USING btree (slug) WHERE ((type = 'article'::text) AND (slug IS NOT NULL))",
+      "name": "idx_content_article_slug",
+      "table": "content_items"
+    },
+    {
+      "def": "CREATE INDEX idx_content_group ON public.content_items USING btree (group_id)",
+      "name": "idx_content_group",
+      "table": "content_items"
+    },
+    {
+      "def": "CREATE INDEX idx_content_ledger_item ON public.content_ledger USING btree (content_id)",
+      "name": "idx_content_ledger_item",
+      "table": "content_ledger"
+    },
+    {
+      "def": "CREATE INDEX idx_content_published ON public.content_items USING btree (published_at) WHERE (published_at IS NOT NULL)",
+      "name": "idx_content_published",
+      "table": "content_items"
+    },
+    {
+      "def": "CREATE INDEX idx_content_status ON public.content_items USING btree (status)",
+      "name": "idx_content_status",
+      "table": "content_items"
+    },
+    {
+      "def": "CREATE INDEX idx_content_type_status ON public.content_items USING btree (type, status)",
+      "name": "idx_content_type_status",
+      "table": "content_items"
     },
     {
       "def": "CREATE INDEX idx_email_schedules_license_key ON public.email_schedules USING btree (license_key)",
