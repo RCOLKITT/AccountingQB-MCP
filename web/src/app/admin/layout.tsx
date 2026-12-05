@@ -101,6 +101,12 @@ export default async function AdminLayout({
               >
                 Compose
               </Link>
+              <Link
+                href="/admin/content"
+                className="text-sm text-gray-400 hover:text-white transition"
+              >
+                Content
+              </Link>
             </nav>
           </div>
           <div className="flex items-center gap-4">

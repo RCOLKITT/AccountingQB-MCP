@@ -838,3 +838,60 @@ CREATE TABLE IF NOT EXISTS legal_acceptances (
 );
 CREATE INDEX IF NOT EXISTS legal_acceptances_email_idx ON legal_acceptances (email, document);
 ALTER TABLE legal_acceptances ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- Content engine (admin Content Studio) — see migrations/2026-12-content-engine.sql
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS content_items (
+  id             UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  type           TEXT NOT NULL,
+  pillar         TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'draft',
+  title          TEXT,
+  slug           TEXT,
+  description    TEXT,
+  body           TEXT,
+  structured     JSONB,
+  tags           TEXT[],
+  og_image       TEXT,
+  sources        JSONB NOT NULL DEFAULT '[]'::jsonb,
+  group_id       UUID,
+  scheduled_for  TIMESTAMPTZ,
+  published_at   TIMESTAMPTZ,
+  channel_result JSONB,
+  created_by     TEXT,
+  created_at     TIMESTAMPTZ DEFAULT now(),
+  updated_at     TIMESTAMPTZ DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_content_article_slug
+  ON content_items (slug) WHERE type = 'article' AND slug IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_content_status ON content_items (status);
+CREATE INDEX IF NOT EXISTS idx_content_type_status ON content_items (type, status);
+CREATE INDEX IF NOT EXISTS idx_content_published ON content_items (published_at)
+  WHERE published_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_content_group ON content_items (group_id);
+ALTER TABLE content_items ENABLE ROW LEVEL SECURITY;
+CREATE TRIGGER set_content_items_updated_at
+  BEFORE UPDATE ON content_items
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TABLE IF NOT EXISTS content_ledger (
+  id         UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  content_id UUID NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+  action     TEXT NOT NULL,
+  actor      TEXT NOT NULL,
+  detail     JSONB,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_content_ledger_item ON content_ledger (content_id);
+ALTER TABLE content_ledger ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS content_settings (
+  id              INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  autopilot       BOOLEAN NOT NULL DEFAULT false,
+  autopilot_allow TEXT[] NOT NULL DEFAULT '{}',
+  updated_at      TIMESTAMPTZ DEFAULT now()
+);
+INSERT INTO content_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+ALTER TABLE content_settings ENABLE ROW LEVEL SECURITY;
