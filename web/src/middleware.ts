@@ -8,6 +8,7 @@ const isPublicRoute = createRouteMatcher([
   "/demo",
   "/pricing(.*)",
   "/canada",
+  "/blog(.*)",
   "/changelog",
   "/privacy(.*)",
   "/subprocessors",
