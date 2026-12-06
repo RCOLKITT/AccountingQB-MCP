@@ -26,16 +26,16 @@ describe("tax-calendar — nextDeadlines", () => {
 describe("mergeAudience", () => {
   it("unions licenses + subscribers, de-dupes, and drops suppressed", () => {
     const out = mergeAudience(
-      ["A@x.com", "b@x.com"],
-      ["B@x.com", "c@x.com"], // B dupes license b (case-insensitive)
-      new Set(["c@x.com"]), // c is suppressed
+      ["A@example.com", "b@example.com"],
+      ["B@example.com", "c@example.com"], // B dupes license b (case-insensitive)
+      new Set(["c@example.com"]), // c is suppressed
     );
-    expect(out).toEqual(["a@x.com", "b@x.com"]);
+    expect(out).toEqual(["a@example.com", "b@example.com"]);
   });
 
   it("ignores blanks and whitespace", () => {
-    expect(mergeAudience([" ", "", "  d@x.com "], [], new Set())).toEqual([
-      "d@x.com",
+    expect(mergeAudience([" ", "", "  d@example.com "], [], new Set())).toEqual([
+      "d@example.com",
     ]);
   });
 
