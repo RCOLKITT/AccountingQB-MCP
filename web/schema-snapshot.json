@@ -565,7 +565,7 @@
       "table": "email_schedules",
       "column": "license_key",
       "default": null,
-      "nullable": "NO"
+      "nullable": "YES"
     },
     {
       "type": "jsonb",
@@ -1159,6 +1159,34 @@
       "type": "text",
       "table": "mrr_snapshots",
       "column": "tier",
+      "default": null,
+      "nullable": "YES"
+    },
+    {
+      "type": "boolean",
+      "table": "newsletter_subscribers",
+      "column": "confirmed",
+      "default": "true",
+      "nullable": "NO"
+    },
+    {
+      "type": "timestamp with time zone",
+      "table": "newsletter_subscribers",
+      "column": "created_at",
+      "default": "now()",
+      "nullable": "YES"
+    },
+    {
+      "type": "text",
+      "table": "newsletter_subscribers",
+      "column": "email",
+      "default": null,
+      "nullable": "NO"
+    },
+    {
+      "type": "text",
+      "table": "newsletter_subscribers",
+      "column": "source",
       "default": null,
       "nullable": "YES"
     },
@@ -2003,6 +2031,11 @@
       "def": "CREATE UNIQUE INDEX mrr_snapshots_pkey ON public.mrr_snapshots USING btree (month, license_key)",
       "name": "mrr_snapshots_pkey",
       "table": "mrr_snapshots"
+    },
+    {
+      "def": "CREATE UNIQUE INDEX newsletter_subscribers_pkey ON public.newsletter_subscribers USING btree (email)",
+      "name": "newsletter_subscribers_pkey",
+      "table": "newsletter_subscribers"
     },
     {
       "def": "CREATE UNIQUE INDEX oauth_tokens_license_key_realm_id_key ON public.oauth_tokens USING btree (license_key, realm_id)",
