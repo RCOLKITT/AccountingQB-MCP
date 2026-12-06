@@ -17,7 +17,6 @@ import asyncio
 
 import accountingqb.server as s
 
-
 # --- Bug 1 + 2: recode a JournalEntry line, strip JE tax-recalc fields ------
 
 
@@ -70,9 +69,7 @@ def test_reclassify_journalentry_line_swaps_only_accountref(monkeypatch):
     monkeypatch.setattr(s, "qb_request", fake_request)
 
     target = {"Id": "77", "Name": "Repairs & maintenance"}
-    out = asyncio.run(
-        s._reclassify_core("JournalEntry", "9001", target, line_number=3)
-    )
+    out = asyncio.run(s._reclassify_core("JournalEntry", "9001", target, line_number=3))
 
     assert "Reclassified" in out and "Repairs & maintenance" in out
     body = posted["body"]

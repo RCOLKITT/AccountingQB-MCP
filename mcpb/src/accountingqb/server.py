@@ -2315,7 +2315,11 @@ def _report_col_label(col: dict) -> str:
     if title:
         return title
     ck = next(
-        (m.get("Value", "") for m in col.get("MetaData", []) if m.get("Name") == "ColKey"),
+        (
+            m.get("Value", "")
+            for m in col.get("MetaData", [])
+            if m.get("Name") == "ColKey"
+        ),
         "",
     )
     return _REPORT_COLKEY_LABELS.get(ck) or ck or col.get("ColType") or "—"
@@ -2329,10 +2333,7 @@ def _format_report_table(report, lines, max_rows=400):
     transaction reports (ProfitAndLossDetail, TransactionList, *BalanceDetail)
     whose value is the per-line columns. Group headers and section summaries are
     bolded; leaf rows are capped at max_rows with a truncation note."""
-    cols = [
-        _report_col_label(c)
-        for c in report.get("Columns", {}).get("Column", [])
-    ]
+    cols = [_report_col_label(c) for c in report.get("Columns", {}).get("Column", [])]
     n = len(cols)
     if n < 2:  # no column metadata — fall back to the summary parser
         _parse_report_rows(report.get("Rows", {}).get("Row", []), lines)
