@@ -401,3 +401,56 @@ def test_note_default_realm_updates_module_cache():
 
     remote.note_default_realm("LK-NOTE", "REALM-Z")
     assert asyncio.run(remote._default_realm_cache.get("LK-NOTE")) == "REALM-Z"
+
+
+def test_default_realm_ttl_is_zero_fresh_every_request():
+    # The cross-machine switch window is ELIMINATED, not just shrunk: the default
+    # success TTL is 0, so every request resolves the realm fresh from the broker
+    # and a company switch takes effect on the next request on EVERY machine.
+    from accountingqb.remote import DEFAULT_REALM_TTL_SECONDS
+
+    assert DEFAULT_REALM_TTL_SECONDS == 0.0
+
+
+def test_fresh_resolve_sees_switch_on_next_request_with_no_ttl_wait(monkeypatch):
+    # Issue 3: a report on a DIFFERENT machine than the one that served the
+    # switch used to serve the old company until a cache TTL lapsed. At ttl=0
+    # there is no window — the very next request re-resolves and gets the new
+    # company immediately (contrast test_other_machine_picks_up_switch_after_
+    # tiny_ttl, which had to wait for a 2s TTL to expire).
+    import asyncio
+
+    from accountingqb.remote import DefaultRealmCache
+
+    c = DefaultRealmCache(ttl=0.0)
+    broker = {"realm": "REALM-OLD"}
+
+    async def fake_fetch(license_key):
+        return broker["realm"], False, True
+
+    monkeypatch.setattr(c, "_fetch", fake_fetch)
+    assert asyncio.run(c.get("LK-FRESH")) == "REALM-OLD"
+    # User switches on another machine; broker now holds the new realm.
+    broker["realm"] = "REALM-NEW"
+    # No TTL to wait out — the next request already sees the switch.
+    assert asyncio.run(c.get("LK-FRESH")) == "REALM-NEW"
+
+
+def test_resolve_both_returns_realm_and_read_only_in_one_fetch(monkeypatch):
+    # The middleware needs realm AND read-only each request; at ttl=0 it must
+    # not cost two broker GETs. resolve_both coalesces them into one.
+    import asyncio
+
+    from accountingqb.remote import DefaultRealmCache
+
+    c = DefaultRealmCache(ttl=0.0)
+    calls = {"n": 0}
+
+    async def fake_fetch(license_key):
+        calls["n"] += 1
+        return "REALM-RB", True, True  # realm, read_only, ok
+
+    monkeypatch.setattr(c, "_fetch", fake_fetch)
+    realm, read_only = asyncio.run(c.resolve_both("LK-RB"))
+    assert realm == "REALM-RB" and read_only is True
+    assert calls["n"] == 1  # exactly one broker call for both values

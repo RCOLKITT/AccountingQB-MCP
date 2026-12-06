@@ -82,9 +82,18 @@ QB_API_URL = os.environ.get("QB_API_URL", "https://accountingqb.com")
 # machine serves the OLD company until its cache expires. At 60s that meant a
 # user who switched and immediately asked a question got the previous company's
 # numbers (observed live, 2026-10-30: three switch retries, wrong-company
-# responses for 40–65s). 2s makes the cross-machine window shorter than any
-# human (or model) round-trip.
-DEFAULT_REALM_TTL_SECONDS = 2.0
+# responses for 40–65s). 2s shrank the window; 0 ELIMINATES it.
+#
+# DEFAULT 0 = resolve the realm FRESH from the broker on every request, so a
+# company switch takes effect on the user's very next request on EVERY machine —
+# not after a cross-machine propagation window. The broker read is a single
+# indexed select (the default-realm endpoint is rate-limited at 600/min per
+# machine, far above real load, and FAILURE still serves last-known for the
+# backoff window — see _resolve), and the middleware resolves realm + read-only
+# in ONE broker call per request (resolve_both), so fresh-every-request is one
+# cheap GET, not two. Tunable via env if realm-lookup volume ever needs a small
+# coalescing window back (set DEFAULT_REALM_TTL_SECONDS=2); correctness-first at 0.
+DEFAULT_REALM_TTL_SECONDS = float(os.environ.get("DEFAULT_REALM_TTL_SECONDS", "0"))
 
 # When the broker lookup FAILS, serve the last-known realm/read-only values and
 # don't retry for this long — a down broker must not become a per-request hot
@@ -258,6 +267,12 @@ class DefaultRealmCache:
         _, read_only = await self._resolve(license_key)
         return read_only
 
+    async def resolve_both(self, license_key: str) -> tuple[Optional[str], bool]:
+        """Realm AND read-only from a SINGLE broker fetch. The middleware needs
+        both per request; calling get() then read_only() would hit the broker
+        twice when the TTL is 0 (fresh-every-request). This resolves once."""
+        return await self._resolve(license_key)
+
     def invalidate(self, license_key: str) -> None:
         self._cache.pop(license_key, None)
 
@@ -276,6 +291,14 @@ _default_realm_cache = DefaultRealmCache()
 
 async def _resolve_default_realm(license_key: str) -> Optional[str]:
     return await _default_realm_cache.get(license_key)
+
+
+async def _resolve_realm_and_read_only(
+    license_key: str,
+) -> tuple[Optional[str], bool]:
+    """Realm + read-only in ONE broker call — the middleware's per-request
+    resolution path (fresh every request at TTL 0 without doubling the GET)."""
+    return await _default_realm_cache.resolve_both(license_key)
 
 
 def note_default_realm(license_key: str, realm_id: Optional[str]) -> None:
@@ -316,6 +339,13 @@ class BearerAuthMiddleware:
         read_only_resolver: Optional[
             Callable[[str], Awaitable[bool]]
         ] = _resolve_read_only,
+        # Preferred per-request path: resolve realm + read-only in ONE broker
+        # call (so fresh-every-request stays a single GET). When set it replaces
+        # the two separate resolvers above. create_app() wires this in prod; the
+        # separate resolvers remain for unit tests that inject a canned resolver.
+        pair_resolver: Optional[
+            Callable[[str], Awaitable["tuple[Optional[str], bool]"]]
+        ] = None,
         version: str = "",
         tool_count: int = 0,
         tax_data: Optional[dict] = None,
@@ -326,6 +356,7 @@ class BearerAuthMiddleware:
         self.auth_server_url = auth_server_url.rstrip("/")
         self.realm_resolver = realm_resolver
         self.read_only_resolver = read_only_resolver
+        self.pair_resolver = pair_resolver
         self.version = version
         self.tool_count = tool_count
         self.tax_data = tax_data or {}
@@ -481,26 +512,33 @@ class BearerAuthMiddleware:
 
         realm_id: Optional[str] = None
         realm_lookup_failed = False
-        if self.realm_resolver is not None:
-            try:
-                realm_id = await self.realm_resolver(license_key)
-            except Exception as exc:  # never fail the request on realm lookup
-                # …but DO mark it: downstream must not read a failed lookup as
-                # "no default set" and silently use the first company.
-                realm_lookup_failed = True
-                logger.warning("realm resolver failed: %s", exc)
-
-        # Fresh per-request tenant context. persist_tokens=False: the remote
-        # host must never write tenant tokens to its local disk.
-        # Client-selected read-only mode (licenses.read_only), resolved per request
-        # (cached with the realm — one broker call). Server-side gating refuses every
-        # write tool when this is set; tools/list is filtered to read tools too.
         read_only = False
-        if self.read_only_resolver is not None:
+        # Client-selected read-only mode (licenses.read_only) rides along with the
+        # realm from the same broker record. The realm is resolved FRESH per
+        # request (TTL 0) so a company switch takes effect on the next request on
+        # every machine — no cross-machine stale window. A failed lookup is marked
+        # (realm_lookup_failed) so downstream never reads it as "no default set"
+        # and silently uses the first company.
+        if self.pair_resolver is not None:
+            # Preferred: realm + read-only in a SINGLE broker call.
             try:
-                read_only = bool(await self.read_only_resolver(license_key))
-            except Exception as exc:  # never fail the request on this lookup
-                logger.warning("read-only lookup failed: %s", exc)
+                realm_id, read_only = await self.pair_resolver(license_key)
+                read_only = bool(read_only)
+            except Exception as exc:  # never fail the request on realm lookup
+                realm_lookup_failed = True
+                logger.warning("realm/read-only resolver failed: %s", exc)
+        else:
+            if self.realm_resolver is not None:
+                try:
+                    realm_id = await self.realm_resolver(license_key)
+                except Exception as exc:  # never fail the request on realm lookup
+                    realm_lookup_failed = True
+                    logger.warning("realm resolver failed: %s", exc)
+            if self.read_only_resolver is not None:
+                try:
+                    read_only = bool(await self.read_only_resolver(license_key))
+                except Exception as exc:  # never fail the request on this lookup
+                    logger.warning("read-only lookup failed: %s", exc)
 
         ctx = QBContext(persist_tokens=False, hosted_mode=True)
         ctx.realm_id = realm_id or ""
@@ -644,6 +682,9 @@ def create_app():
         jwt_secret=MCP_JWT_SECRET,
         resource_url=RESOURCE_URL,
         auth_server_url=AS_URL,
+        # Resolve realm + read-only in one fresh broker call per request so a
+        # company switch takes effect immediately on every machine.
+        pair_resolver=_resolve_realm_and_read_only,
         version=_ver,
         tool_count=_tools,
         tax_data=_tax_data,
