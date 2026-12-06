@@ -60,6 +60,13 @@ export const PILLARS: Pillar[] = [
       "The 'how we build' story — feedback→feature velocity, the public repo, control-plane rigor. Candid, founder-voice.",
     highRisk: false,
   },
+  {
+    id: "newsletter",
+    label: "Weekly newsletter",
+    brief:
+      "A weekly roundup for QuickBooks users: one or two practical bookkeeping/tax takeaways tied to the upcoming deadline, what we shipped recently, and a short tip. Useful first, product second. Cron-created; not in the manual generate dropdown.",
+    highRisk: false,
+  },
 ];
 
 const BY_ID = new Map(PILLARS.map((p) => [p.id, p]));

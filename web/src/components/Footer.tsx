@@ -2,6 +2,8 @@
    (/, /about, …) renders the same footer from one source. Section anchors are
    root-relative (/#features) so they resolve from any route, not just "/". */
 
+import { NewsletterSignup } from "@/components/NewsletterSignup";
+
 function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
   return (
     <svg
@@ -69,6 +71,20 @@ export default function Footer() {
   return (
     <footer className="border-t border-white/[0.06] bg-[#0a0e1a]">
       <div className="mx-auto max-w-6xl px-6 py-14">
+        <div className="mb-12 flex flex-col gap-4 border-b border-white/[0.06] pb-10 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-white">
+              The weekly newsletter
+            </p>
+            <p className="mt-1 text-sm text-gray-400">
+              A tax deadline, a bookkeeping tip, and what we shipped — once a
+              week. Unsubscribe anytime.
+            </p>
+          </div>
+          <div className="sm:w-80">
+            <NewsletterSignup source="footer" />
+          </div>
+        </div>
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <a href="/" className="flex items-center gap-2">

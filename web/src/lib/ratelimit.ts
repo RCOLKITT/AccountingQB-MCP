@@ -132,6 +132,17 @@ export function getTrialStartLimiter(): Ratelimit {
   });
 }
 
+// Rate limiter for public newsletter signups: 5/min per IP — enough for a real
+// person, tight against scripted list-stuffing.
+export function getNewsletterLimiter(): Ratelimit {
+  return new Ratelimit({
+    redis: getRedis(),
+    limiter: Ratelimit.slidingWindow(5, "1 m"),
+    prefix: "ratelimit:newsletter-sub",
+    analytics: true,
+  });
+}
+
 // Rate limiter for default-realm lookups (remote MCP service). The "IP" here
 // is a Fly MACHINE's egress IP serving MANY licenses, and the connector now
 // resolves the realm near-fresh per request (tiny 2s burst cache) so company

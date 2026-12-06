@@ -895,3 +895,18 @@ CREATE TABLE IF NOT EXISTS content_settings (
 );
 INSERT INTO content_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 ALTER TABLE content_settings ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- Newsletter subscribers (public opt-in) — see migrations/2026-12-newsletter.sql
+-- ============================================================
+CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+  email      TEXT PRIMARY KEY,
+  source     TEXT,
+  confirmed  BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+ALTER TABLE newsletter_subscribers ENABLE ROW LEVEL SECURITY;
+
+-- Newsletter sends to public (no-license) subscribers carry a null license_key
+-- (recipient email in metadata). See migrations/2026-12-newsletter.sql.
+ALTER TABLE email_schedules ALTER COLUMN license_key DROP NOT NULL;
