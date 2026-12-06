@@ -14,7 +14,15 @@ set -euo pipefail
 
 PROJECT=accountingqb-mcp
 CONFIG=dev
-NAMES=(SANDBOX_QB_CLIENT_ID SANDBOX_QB_CLIENT_SECRET SANDBOX_REALM_ID SANDBOX_REFRESH_TOKEN)
+# Shared Development keys + a realm/token PER JURISDICTION (US + CA) for the
+# JE/report canary, plus the legacy single-realm names the class-contract canary
+# still reads (point those at the US realm in Doppler).
+NAMES=(
+  SANDBOX_QB_CLIENT_ID SANDBOX_QB_CLIENT_SECRET
+  SANDBOX_US_REALM_ID SANDBOX_US_REFRESH_TOKEN
+  SANDBOX_CA_REALM_ID SANDBOX_CA_REFRESH_TOKEN
+  SANDBOX_REALM_ID SANDBOX_REFRESH_TOKEN
+)
 
 for name in "${NAMES[@]}"; do
   value="$(doppler secrets get "$name" --project "$PROJECT" --config "$CONFIG" --plain)"
@@ -26,6 +34,7 @@ for name in "${NAMES[@]}"; do
   echo "✓ $name synced to GitHub secrets"
 done
 
-echo "→ dispatching the first sandbox-canary run…"
+echo "→ dispatching the first canary runs…"
+gh workflow run je-fixes-canary.yml
 gh workflow run sandbox-canary.yml
-echo "Watch it: gh run watch \$(gh run list --workflow=sandbox-canary.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+echo "Watch: gh run list --workflow=je-fixes-canary.yml --limit 1"
