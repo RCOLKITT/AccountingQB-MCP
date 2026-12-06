@@ -64,11 +64,11 @@ export async function generateNewsletter(
   // Pin the article slug so the digest's CTA can link to it deterministically.
   article.variant.slug = slug;
 
-  // The email is a DIGEST — point its CTA at the web issue.
+  // The email is a DIGEST — its primary CTA links to the full web issue, so the
+  // button text and URL must agree (override whatever the model chose).
   if (email.variant.structured) {
     email.variant.structured.ctaUrl = issueUrl;
-    email.variant.structured.ctaText =
-      email.variant.structured.ctaText || "Read this week's issue";
+    email.variant.structured.ctaText = "Read the full issue";
   }
 
   const unsourced: Record<number, string[]> = {};
