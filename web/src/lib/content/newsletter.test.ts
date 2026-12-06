@@ -34,9 +34,9 @@ describe("mergeAudience", () => {
   });
 
   it("ignores blanks and whitespace", () => {
-    expect(mergeAudience([" ", "", "  d@example.com "], [], new Set())).toEqual([
-      "d@example.com",
-    ]);
+    expect(mergeAudience([" ", "", "  d@example.com "], [], new Set())).toEqual(
+      ["d@example.com"],
+    );
   });
 
   it("returns empty for no input", () => {
