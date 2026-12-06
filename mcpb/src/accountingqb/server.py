@@ -2285,6 +2285,42 @@ def _fmt_report_cells(vals, ncols, bold=False):
     return "| " + " | ".join(out) + " |"
 
 
+# QuickBooks often returns report money columns (Debit/Credit/Amount/Balance)
+# with a BLANK ColTitle — only a ColKey in MetaData identifies them. Rendering
+# the title alone drops their header to "—"; worse, callers can't tell an amount
+# column apart. Map the known ColKeys to human labels so every money column is
+# named even when QBO omits the title.
+_REPORT_COLKEY_LABELS = {
+    "tx_date": "Date",
+    "txn_type": "Type",
+    "doc_num": "Num",
+    "name": "Name",
+    "klass_name": "Class",
+    "memo": "Memo",
+    "split_acc": "Split",
+    "account_name": "Account",
+    "subt_nat_amount": "Amount",
+    "subt_nat_home_amount": "Amount",
+    "debt_amt": "Debit",
+    "credit_amt": "Credit",
+    "rbal_nat_amount": "Balance",
+}
+
+
+def _report_col_label(col: dict) -> str:
+    """Header label for one report column: its ColTitle if present, else a
+    human name derived from the ColKey in MetaData (money columns often ship
+    with a blank title), else the ColType, else a dash."""
+    title = (col.get("ColTitle") or "").strip()
+    if title:
+        return title
+    ck = next(
+        (m.get("Value", "") for m in col.get("MetaData", []) if m.get("Name") == "ColKey"),
+        "",
+    )
+    return _REPORT_COLKEY_LABELS.get(ck) or ck or col.get("ColType") or "—"
+
+
 def _format_report_table(report, lines, max_rows=400):
     """Render a QuickBooks report as a full multi-column markdown table.
 
@@ -2294,7 +2330,7 @@ def _format_report_table(report, lines, max_rows=400):
     whose value is the per-line columns. Group headers and section summaries are
     bolded; leaf rows are capped at max_rows with a truncation note."""
     cols = [
-        c.get("ColTitle", "") or "—"
+        _report_col_label(c)
         for c in report.get("Columns", {}).get("Column", [])
     ]
     n = len(cols)
@@ -2515,6 +2551,24 @@ def _apply_global_tax(
                 line.get(detail_key), dict
             ):
                 line[detail_key].setdefault("TaxCodeRef", {"value": str(tax_code_id)})
+    return body
+
+
+def _prepare_journalentry_write(entity_type: str, body: dict) -> dict:
+    """Make a JournalEntry body safe to POST back after a line-level edit.
+
+    QBO recomputes a JE's tax from each line's TaxCodeRef, so echoing back the
+    server-managed tax fields we got on the read makes it REJECT the update on
+    Canadian/global-tax books: a preserved (or zeroed) ``TxnTaxDetail`` →
+    error 6000 "error while calculating tax", and ``GlobalTaxCalculation``
+    (QBO returns "NotApplicable" on some JEs) → error 5030 "Feature Not
+    Supported: NOT_APPLICABLE". Drop both and keep each line's TaxCodeRef so
+    QBO recomputes the SAME tax from the unchanged codes — correct for an
+    account-only recode. No-op for every other entity type.
+    """
+    if entity_type.lower() == "journalentry":
+        body.pop("TxnTaxDetail", None)
+        body.pop("GlobalTaxCalculation", None)
     return body
 
 
@@ -3836,11 +3890,16 @@ async def qb_general_ledger(
     params = {
         "start_date": start_date,
         "end_date": end_date,
-        # Request explicit columns so the class (klass_name) and running balance
-        # are included; rendered as a full table below so every column shows.
+        # Request explicit columns so the class (klass_name) stays in the table.
+        # Ask for BOTH money styles — the signed net amount (subt_nat_amount)
+        # AND debit/credit — because Canadian/global-tax editions return
+        # Debit+Credit rather than a single signed Amount; QBO returns whichever
+        # the edition supports and drops the rest. Running balance last. Without
+        # the debit/credit keys a GL on CA books came back with NO money columns
+        # at all, so balances couldn't be tied.
         "columns": (
-            "tx_date,txn_type,doc_num,name,klass_name,memo,"
-            "split_acc,subt_nat_amount,rbal_nat_amount"
+            "tx_date,txn_type,doc_num,name,klass_name,memo,split_acc,"
+            "subt_nat_amount,debt_amt,credit_amt,rbal_nat_amount"
         ),
     }
     if account_name:
@@ -8304,7 +8363,15 @@ async def qb_update_transaction(
     )
     entity_data.update(updates)
 
-    result = await qb_request("POST", entity_lower, json_body=entity_data)
+    # A JournalEntry carries server-managed tax fields (TxnTaxDetail /
+    # GlobalTaxCalculation) that QBO rejects when echoed back on CA/global-tax
+    # books; drop them so an existing JE line (e.g. its AccountRef) can be
+    # changed without recreating the JE. See _prepare_journalentry_write.
+    result = await qb_request(
+        "POST",
+        entity_lower,
+        json_body=_prepare_journalentry_write(entity_type, entity_data),
+    )
     updated = result.get(entity_type, {})
     return (
         f"{entity_type} updated!\n"
@@ -11410,7 +11477,11 @@ async def _reclassify_core(
         targets = all_lines
 
     old_lines_info = []
-    # Update the targeted AccountBasedExpenseLineDetail lines (one, or all)
+    # Recode the targeted account-bearing line(s) — one, or all. Two line
+    # shapes carry an account: AccountBasedExpenseLineDetail (Bill/Purchase/etc.)
+    # and JournalEntryLineDetail (JournalEntry). For a JE line we swap ONLY the
+    # AccountRef and leave PostingType/Amount/ClassRef/TaxCodeRef untouched, so
+    # debits stay debits and the tax codes still reconcile.
     for line in targets:
         if line.get("DetailType") == "AccountBasedExpenseLineDetail":
             old_acct = (
@@ -11420,6 +11491,16 @@ async def _reclassify_core(
             )
             old_lines_info.append(f"{old_acct}: {fmt(line.get('Amount'))}")
             line["AccountBasedExpenseLineDetail"]["AccountRef"] = {
+                "value": target_acct["Id"],
+                "name": target_acct["Name"],
+            }
+        elif line.get("DetailType") == "JournalEntryLineDetail":
+            jed = line["JournalEntryLineDetail"]
+            old_acct = jed.get("AccountRef", {}).get("name", "?")
+            posting = jed.get("PostingType", "")
+            tag = f" {posting.lower()}" if posting else ""
+            old_lines_info.append(f"{old_acct}{tag}: {fmt(line.get('Amount'))}")
+            jed["AccountRef"] = {
                 "value": target_acct["Id"],
                 "name": target_acct["Name"],
             }
@@ -11439,8 +11520,13 @@ async def _reclassify_core(
     if memo:
         entity_data["PrivateNote"] = memo
 
-    # Sparse update — include SyncToken
-    result = await qb_request("POST", entity_type.lower(), json_body=entity_data)
+    # Sparse update — include SyncToken. Strip JE server-managed tax fields so a
+    # JournalEntry recode doesn't trip QBO's tax recalc on CA/global books.
+    result = await qb_request(
+        "POST",
+        entity_type.lower(),
+        json_body=_prepare_journalentry_write(entity_type, entity_data),
+    )
     updated = result.get(entity_type, {})
 
     _audit_log(
@@ -12488,74 +12574,87 @@ async def qb_account_transactions(
             continue
 
         for txn in result:
-            # Check if this transaction touches our account
-            touches_account = False
-            amount = float(txn.get("TotalAmt", 0))
-            line_class = ""  # class on the matched line (QBO tracks class per line)
+            # Collect EVERY line of this transaction that touches our account.
+            # QBO tracks amount + class per line, and a single transaction can
+            # hit one account on multiple lines (e.g. a JE with two debits to the
+            # same account, or a Bill with the account split across two lines).
+            # We must emit one row per matching line or the account total won't
+            # tie to the P&L. `matched` = list of (amount, class) per line.
+            matched = []
+            header_match = False  # account appears as a header ref, not a line
 
             if txn_type == "Purchase":
-                if txn.get("AccountRef", {}).get("value") == acct_id:
-                    touches_account = True
                 for line in txn.get("Line", []):
                     detail = line.get("AccountBasedExpenseLineDetail", {})
                     if detail.get("AccountRef", {}).get("value") == acct_id:
-                        touches_account = True
-                        amount = float(line.get("Amount", amount))
-                        line_class = _line_class_name(line) or line_class
+                        matched.append(
+                            (float(line.get("Amount", 0)), _line_class_name(line) or "")
+                        )
+                # Account is the payment account (bank / credit card)
+                if txn.get("AccountRef", {}).get("value") == acct_id:
+                    header_match = True
 
             elif txn_type == "Deposit":
-                if txn.get("DepositToAccountRef", {}).get("value") == acct_id:
-                    touches_account = True
                 for line in txn.get("Line", []):
                     detail = line.get("DepositLineDetail", {})
                     if detail.get("AccountRef", {}).get("value") == acct_id:
-                        touches_account = True
-                        amount = float(line.get("Amount", amount))
-                        line_class = _line_class_name(line) or line_class
+                        matched.append(
+                            (float(line.get("Amount", 0)), _line_class_name(line) or "")
+                        )
+                if txn.get("DepositToAccountRef", {}).get("value") == acct_id:
+                    header_match = True
 
             elif txn_type == "JournalEntry":
                 for line in txn.get("Line", []):
                     detail = line.get("JournalEntryLineDetail", {})
                     if detail.get("AccountRef", {}).get("value") == acct_id:
-                        touches_account = True
-                        amount = float(line.get("Amount", amount))
-                        line_class = _line_class_name(line) or line_class
+                        matched.append(
+                            (float(line.get("Amount", 0)), _line_class_name(line) or "")
+                        )
 
             elif txn_type == "Transfer":
                 if (
                     txn.get("FromAccountRef", {}).get("value") == acct_id
                     or txn.get("ToAccountRef", {}).get("value") == acct_id
                 ):
-                    touches_account = True
+                    header_match = True
 
             elif txn_type in ("Bill", "BillPayment"):
                 for line in txn.get("Line", []):
                     detail = line.get("AccountBasedExpenseLineDetail", {})
                     if detail.get("AccountRef", {}).get("value") == acct_id:
-                        touches_account = True
-                        amount = float(line.get("Amount", amount))
-                        line_class = _line_class_name(line) or line_class
+                        matched.append(
+                            (float(line.get("Amount", 0)), _line_class_name(line) or "")
+                        )
                 if txn.get("APAccountRef", {}).get("value") == acct_id:
-                    touches_account = True
+                    header_match = True
 
-            if touches_account:
-                vendor = _txn_vendor_name(txn)
-                if not vendor and txn_type == "Transfer":
-                    from_name = txn.get("FromAccountRef", {}).get("name", "?")
-                    to_name = txn.get("ToAccountRef", {}).get("name", "?")
-                    vendor = f"{from_name} → {to_name}"
+            # A header-only hit (payment/AP/transfer account with no matching
+            # line) emits a single row at the transaction total — unchanged
+            # behavior for those balance-sheet accounts.
+            if header_match and not matched:
+                matched.append((float(txn.get("TotalAmt", 0)), ""))
 
+            if not matched:
+                continue
+
+            vendor = _txn_vendor_name(txn)
+            if not vendor and txn_type == "Transfer":
+                from_name = txn.get("FromAccountRef", {}).get("name", "?")
+                to_name = txn.get("ToAccountRef", {}).get("name", "?")
+                vendor = f"{from_name} → {to_name}"
+            memo = (txn.get("PrivateNote", "") or txn.get("Memo", "") or "")[:80]
+
+            for amt, line_class in matched:
                 all_txns.append(
                     {
                         "type": txn_type,
                         "id": txn.get("Id", "?"),
                         "date": txn.get("TxnDate", "?"),
-                        "amount": amount,
+                        "amount": amt,
                         "vendor": vendor or "(no vendor)",
                         "class": line_class,
-                        "memo": (
-                            txn.get("PrivateNote", "") or txn.get("Memo", "") or ""
-                        )[:80],
+                        "memo": memo,
                         "payment_acct": txn.get("AccountRef", {}).get("name", ""),
                     }
                 )

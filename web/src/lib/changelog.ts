@@ -14,6 +14,22 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "3.33.0",
+    date: "2026-12-06",
+    title:
+      "Journal-entry recodes, duplicate-line accuracy, and a general ledger that ties",
+    tag: "Feature",
+    summary:
+      "A CPA auditing class-tracked Canadian books surfaced five issues on journal entries and read-side reports. The ones that affect your numbers are fixed: account registers now keep every line when a transaction hits the same account twice (so totals tie to the P&L), the general ledger shows its Debit/Credit/Balance columns even on Canadian books, and journal-entry lines can now be recoded or edited without QuickBooks' tax-recalculation error. Each fix ships with a reconciliation test.",
+    highlights: [
+      "Reclassify and update now work on journal-entry lines — recode a single JE line's account without recreating the entry (previously refused as 'not an account-based line')",
+      "Journal-entry edits no longer trip QuickBooks' tax-calculation error on Canadian (GST/PST) books — the account changes, the tax codes stay",
+      "Account registers keep EVERY line when one transaction debits the same account more than once, so account totals reconcile to the P&L (duplicate lines were silently dropped)",
+      "General ledger surfaces Debit / Credit / Balance on Canadian books, so balances can be tied again",
+      "Every fix is locked by a tie-out regression test (totals reconcile; money columns render)",
+    ],
+  },
+  {
     version: "3.32.0",
     date: "2026-11-25",
     title:
