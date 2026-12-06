@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import { NewsletterSignup } from "@/components/NewsletterSignup";
 
 export const revalidate = 300;
 
@@ -45,6 +46,17 @@ export default async function BlogIndex() {
           Guides on QuickBooks bookkeeping, close, and US &amp; Canadian tax
           prep.
         </p>
+
+        <div className="mt-6 rounded-xl border border-cyan-500/20 bg-cyan-500/[0.06] p-5">
+          <p className="text-sm font-medium text-white">
+            Get the weekly newsletter
+          </p>
+          <p className="mb-3 mt-1 text-sm text-gray-400">
+            One short email a week: an upcoming tax deadline, a practical
+            bookkeeping tip, and what we shipped. No spam, unsubscribe anytime.
+          </p>
+          <NewsletterSignup source="blog" />
+        </div>
         {articles.length === 0 ? (
           <p className="mt-10 text-gray-500">
             No articles yet — check back soon.

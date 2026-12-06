@@ -20,7 +20,8 @@ export type EmailType =
   | "payment_failed"
   | "subscription_renewed"
   | "reengagement"
-  | "campaign"; // custom AI-drafted / hand-written marketing send
+  | "campaign" // custom AI-drafted / hand-written marketing send
+  | "newsletter"; // weekly newsletter digest (CampaignContent metadata)
 
 interface EmailData {
   to: string;

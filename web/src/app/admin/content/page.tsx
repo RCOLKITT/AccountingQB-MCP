@@ -156,6 +156,37 @@ export default function ContentStudio() {
     setMsg("Copied to clipboard.");
   };
 
+  const sendNewsletter = async (id: string, mode: "test" | "send") => {
+    const call = (m: string) =>
+      fetch("/api/admin/newsletter/send", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ contentId: id, mode: m }),
+      }).then((r) => r.json());
+    if (mode === "test") {
+      const j = await call("test");
+      setMsg(j.ok ? `Test sent to ${j.to}` : j.error || "Test failed");
+      return;
+    }
+    const dry = await call("dryRun");
+    if (dry.error) return setMsg(dry.error);
+    if (
+      !confirm(
+        `Send this issue to ${dry.eligible} recipients ` +
+          `(${dry.licenses} licenses + ${dry.subscribers} subscribers, ` +
+          `${dry.suppressed} unsubscribed excluded)?`,
+      )
+    )
+      return;
+    const j = await call("send");
+    setMsg(
+      j.sent
+        ? `Scheduled ${j.scheduled} over ~${j.approxHours}h.`
+        : j.error || "Send failed",
+    );
+    await load();
+  };
+
   const preview = (it: Item): string => {
     if (it.type === "email" && it.structured) {
       const s = it.structured as {
@@ -410,7 +441,25 @@ export default function ContentStudio() {
                   )}
                 </>
               )}
-              {it.type === "email" && (
+              {it.type === "email" && it.pillar === "newsletter" && (
+                <>
+                  <button
+                    onClick={() => void sendNewsletter(it.id, "test")}
+                    className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300"
+                  >
+                    Test to me
+                  </button>
+                  {it.status !== "published" && (
+                    <button
+                      onClick={() => void sendNewsletter(it.id, "send")}
+                      className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm text-emerald-200"
+                    >
+                      Send newsletter
+                    </button>
+                  )}
+                </>
+              )}
+              {it.type === "email" && it.pillar !== "newsletter" && (
                 <a
                   href="/admin/compose"
                   className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300"

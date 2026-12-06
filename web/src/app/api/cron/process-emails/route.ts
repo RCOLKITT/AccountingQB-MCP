@@ -76,27 +76,35 @@ export async function GET(req: NextRequest) {
 
   for (const schedule of pendingEmails as EmailSchedule[]) {
     try {
-      // Get license info
-      const { data: license } = await supabase
-        .from("licenses")
-        .select("email, tier, card_last_four, card_brand, trial_ends_at")
-        .eq("key", schedule.license_key)
-        .single();
+      // Recipient resolution. License-holders resolve their email from the
+      // license; newsletter sends to PUBLIC subscribers carry no license_key and
+      // the recipient email lives in metadata.email.
+      let license: License | null = null;
+      if (schedule.license_key) {
+        const { data } = await supabase
+          .from("licenses")
+          .select("email, tier, card_last_four, card_brand, trial_ends_at")
+          .eq("key", schedule.license_key)
+          .single();
+        license = (data as License) || null;
+      }
+      const meta = (schedule.metadata || {}) as Record<string, unknown>;
+      const recipientEmail =
+        license?.email ||
+        (typeof meta.email === "string" ? (meta.email as string) : "");
 
-      if (!license || !license.email) {
-        // Mark as sent but with error
+      if (!recipientEmail) {
         await supabase
           .from("email_schedules")
           .update({
             sent_at: now,
-            error_message: "License not found or no email",
+            error_message: "No recipient email",
           })
           .eq("id", schedule.id);
-
         results.push({
           id: schedule.id,
           success: false,
-          error: "License not found",
+          error: "No recipient",
         });
         continue;
       }
@@ -130,10 +138,14 @@ export async function GET(req: NextRequest) {
       // unsubscribed address, even if it was queued before they opted out.
       // Transactional/lifecycle mail (welcome, trial warnings, payment
       // failures, renewals) is exempt.
-      const MARKETING_TYPES: EmailType[] = ["campaign", "reengagement"];
+      const MARKETING_TYPES: EmailType[] = [
+        "campaign",
+        "reengagement",
+        "newsletter",
+      ];
       if (
         MARKETING_TYPES.includes(schedule.email_type) &&
-        (await isSuppressed(license.email))
+        (await isSuppressed(recipientEmail))
       ) {
         await supabase
           .from("email_schedules")
@@ -156,6 +168,7 @@ export async function GET(req: NextRequest) {
         license as License,
         schedule.license_key,
         schedule.metadata,
+        recipientEmail,
       );
 
       if (!emailContent) {
@@ -178,11 +191,11 @@ export async function GET(req: NextRequest) {
       // Send the email. Marketing types get the one-click List-Unsubscribe
       // headers (the body already carries the visible unsubscribe + address).
       const sendResult = await sendEmail({
-        to: license.email,
+        to: recipientEmail,
         subject: emailContent.subject,
         html: emailContent.html,
         ...(MARKETING_TYPES.includes(schedule.email_type)
-          ? { listUnsubscribeUrl: unsubscribeUrl(license.email) }
+          ? { listUnsubscribeUrl: unsubscribeUrl(recipientEmail) }
           : {}),
       });
 
@@ -237,10 +250,22 @@ export async function GET(req: NextRequest) {
 
 function generateEmailContent(
   emailType: EmailType,
-  license: License,
+  license: License | null,
   licenseKey: string,
   metadata: Record<string, unknown>,
+  recipientEmail: string,
 ): { subject: string; html: string } | null {
+  // Marketing/newsletter copy lives in metadata and is the only path that can
+  // run WITHOUT a license (public subscribers) — handle it first.
+  if (emailType === "campaign" || emailType === "newsletter") {
+    return campaignEmail(
+      metadata as unknown as CampaignContent,
+      recipientEmail,
+    );
+  }
+
+  // Every other (lifecycle) email requires a license.
+  if (!license) return null;
   const baseParams = {
     email: license.email,
     licenseKey,
@@ -307,13 +332,6 @@ function generateEmailContent(
         nextBillingDate: (metadata.nextBillingDate as string) || "",
         invoiceUrl: metadata.invoiceUrl as string | undefined,
       });
-
-    case "campaign":
-      // AI-composed / hand-written marketing email; copy lives in metadata.
-      return campaignEmail(
-        metadata as unknown as CampaignContent,
-        license.email,
-      );
 
     default:
       return null;
