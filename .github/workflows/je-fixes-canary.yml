@@ -1,0 +1,94 @@
+name: Sandbox JE/report fixes canary (US + CA)
+
+# Weekly re-proof of the v3.34.0 CPA-batch fixes against REAL Intuit sandbox
+# companies — one US, one Canadian — so the duplicate-line tie-out, GL money
+# columns, JE line recode, and the GST/PST JE-edit path (bug 2) stay correct as
+# QuickBooks evolves. Runs the LOCAL server in-process with QB_ENVIRONMENT=
+# sandbox + the app's DEVELOPMENT keys: no production connector, database, or
+# customer realm is ever touched, and every test JE is auto-deleted.
+#
+# Token rotation: Intuit rotates refresh tokens on use, so each realm's rotated
+# token is persisted between runs via actions/cache (the SANDBOX_*_REFRESH_TOKEN
+# secrets are only the bootstrap). If a token goes stale (cache evicted + the
+# ~100-day secret expired), the run fails and the issue it opens carries the
+# 5-minute re-auth steps.
+#
+# Secrets: SANDBOX_QB_CLIENT_ID / SANDBOX_QB_CLIENT_SECRET (Development keys),
+# SANDBOX_US_REALM_ID / SANDBOX_US_REFRESH_TOKEN,
+# SANDBOX_CA_REALM_ID / SANDBOX_CA_REFRESH_TOKEN. Script skips cleanly when absent.
+
+on:
+  schedule:
+    - cron: "47 9 * * 3" # Wednesdays 09:47 UTC (prod Mon, class-contract Tue)
+  workflow_dispatch: {}
+
+jobs:
+  je-fixes-canary:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Restore rotated refresh tokens from the last run
+        uses: actions/cache/restore@v4
+        with:
+          path: .sandbox-tokens
+          key: je-canary-tokens-${{ github.run_id }}
+          restore-keys: je-canary-tokens-
+      - name: Run the US + CA JE/report fixes canary
+        id: canary
+        env:
+          QB_ENVIRONMENT: sandbox
+          QB_CLIENT_ID: ${{ secrets.SANDBOX_QB_CLIENT_ID }}
+          QB_CLIENT_SECRET: ${{ secrets.SANDBOX_QB_CLIENT_SECRET }}
+          SANDBOX_US_REALM_ID: ${{ secrets.SANDBOX_US_REALM_ID }}
+          SANDBOX_US_REFRESH_TOKEN: ${{ secrets.SANDBOX_US_REFRESH_TOKEN }}
+          SANDBOX_US_TOKEN_FILE: .sandbox-tokens/us
+          SANDBOX_CA_REALM_ID: ${{ secrets.SANDBOX_CA_REALM_ID }}
+          SANDBOX_CA_REFRESH_TOKEN: ${{ secrets.SANDBOX_CA_REFRESH_TOKEN }}
+          SANDBOX_CA_TOKEN_FILE: .sandbox-tokens/ca
+        run: |
+          python3 -m pip install --quiet -r requirements.txt
+          set +e
+          OUT="$(python3 scripts/sandbox-verify-je-fixes.py 2>&1)"
+          CODE=$?
+          set -e
+          echo "$OUT"
+          {
+            echo "output<<EOF"
+            echo "$OUT"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          exit $CODE
+      - name: Save rotated refresh tokens for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .sandbox-tokens
+          key: je-canary-tokens-${{ github.run_id }}
+      - name: Open/update a drift issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="Sandbox JE/report fixes canary failed"
+          BODY="The weekly US+CA JE/report fixes canary failed:
+
+          \`\`\`
+          ${{ steps.canary.outputs.output }}
+          \`\`\`
+
+          If it's an auth error, a refresh token went stale (cache evicted + ~100-day expiry). Re-auth takes ~5 min:
+          1. developer.intuit.com → OAuth 2.0 Playground → select your app (Development) → scope \`com.intuit.quickbooks.accounting\`.
+          2. Authorize the US (and/or CA) sandbox company → copy the **refresh token** (RT1-…).
+          3. \`gh secret set SANDBOX_US_REFRESH_TOKEN\` / \`SANDBOX_CA_REFRESH_TOKEN\` → re-run this workflow.
+
+          Otherwise it is real contract drift — triage against scripts/sandbox-verify-je-fixes.py and tests/test_je_recode_and_reports.py. _Opened automatically by je-fixes-canary.yml._"
+          EXISTING="$(gh issue list --state open --search 'Sandbox JE/report fixes canary failed in:title' --json number -q '.[0].number' || true)"
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
